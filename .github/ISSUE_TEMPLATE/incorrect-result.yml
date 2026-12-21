@@ -1,0 +1,41 @@
+name: Incorrect result
+description: Reproduce a wrong verdict, exit code or report with public synthetic data.
+title: "[Result] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. If a false PASS could bypass a safety check or expose data, stop here and follow [SECURITY.md](https://github.com/Animus-OSC/argus-connection/blob/main/SECURITY.md). Omit private paths, project names, credentials, full reports and logs.
+  - type: input
+    id: version
+    attributes:
+      label: Argus version or full source commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and CPU architecture
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal steps with public inputs
+      description: Name the example, the smallest change and the command. Replace paths with placeholders.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected verdict and exit code
+      description: Which required stage or contract determines this?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual verdict, process exit code and affected row
+      description: Summarize the difference. If there was no report or no exit code, say so.
+    validations:
+      required: true

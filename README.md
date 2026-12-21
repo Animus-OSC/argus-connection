@@ -1,44 +1,25 @@
-# Argus Open Source
+# Argus
 
-**Offline QA for software and AI projects · release specification.** Argus should show which required checks never reported, even when every reported test passed.
+**Offline QA audits for Linux x86-64.** Match required checks against collected results, verify local files and find tests that never reported.
 
-**Техническое задание на публичный релиз Argus v0.1.0**
+**Автономный аудит сборки для Linux x86-64.** Argus сверяет результаты с утверждённым планом. Если три группы прошли, а четвёртая не отчиталась, результат будет `BLOCKED`.
 
-В готовой версии разработчик получает **локальную утилиту для Linux x86-64**. Она сверяет обязательные проверки с поступившими результатами, проверяет целостность подтверждающих файлов и показывает, что мешает принять сборку.
+**Development build · 0.1.0-dev · выпуск не подтверждён.** The local auditor runs without a network connection or runtime dependencies. The experimental executors require a separate prepared Linux host. Review [status](docs/STATUS.md) before using any [published assets](https://github.com/Animus-OSC/argus-connection/releases).
 
-| Один и тот же утверждённый план | Что получил Argus | Ожидаемое решение |
+[Run both examples](docs/REPRODUCE.md) · [По-русски](docs/START.ru.md) · [Install and verify](docs/VERIFY-RELEASE.md) · [Your plan](docs/AUDIT-CONTRACT.md) · [CI](docs/INTEGRATIONS.md) · [Receipts](docs/RECEIPTS.md) · [SDK](docs/SDK-COMPATIBILITY.md) · [Limitations](docs/KNOWN-LIMITATIONS.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+| Supplied results | Report | Exit |
 |---|---|---|
-| Unit, безопасность, ML, E2E | Все четыре группы успешны, файлы совпадают | **PASS · 0** |
-| Тот же план | Три группы успешны, результат E2E отсутствует | **BLOCKED · 2** с указанием `e2e / NOT_RUN` |
-| Тот же план | Все группы завершились, порог метрики ML не достигнут | **FAIL · 1** с указанием отклонения |
-| Тот же план | Исполнитель E2E запустился, подтверждение завершения потеряно | **UNCERTAIN · 4** с указанием незавершённой попытки |
+| All four groups passed, all files match | PASS | 0 |
+| A completed check failed in a complete plan | FAIL | 1 |
+| Three passed, E2E missing | BLOCKED, E2E NOT_RUN | 2 |
+| Execution started and its outcome was lost | UNCERTAIN | 4 |
 
-> **Статус документа.** Ниже приведены обязательные свойства готовой версии и критерии приёмки. Публикация ТЗ не означает выпуск v0.1.0. В [исходной ревизии main](https://github.com/Animus-OSC/argus-connection/tree/cb05ec17d6c466a7dd4557b49b30051695f48841) доступны экспериментальные `demo` и `verify`. Команды `audit`, `run-profile` и строгий разбор квитанций представлены в [кандидате #1](https://github.com/Animus-OSC/argus-connection/pull/1). Фактическая доступность определяется кодом выбранной ревизии и [опубликованными выпусками](https://github.com/Animus-OSC/argus-connection/releases). Допуск к эксплуатации в production не заявлен.
+Invalid inputs and export failures also return 2. Check for a completed report separately. A correct `verify` result describes integrity and can accompany a failed test.
 
-[Результат](#состав-готового-продукта) · [Команды](#интерфейс-cli) · [Решения](#правила-принятия-решения) · [Данные](#контракты-данных) · [Отчёт](#отчёт-для-разработчика) · [Исполнение](#исполнение-и-изоляция) · [ИБ и модели](#безопасность-и-оценка-моделей) · [Space](#приёмка-на-animus-space) · [SDK](#совместимость-sdk) · [Качество](#качество-и-воспроизводимость) · [GitHub](#содержание-репозитория-github) · [Поставка](#публичная-поставка) · [Критерии](#критерии-приёмки)
+## Current source tree
 
-<details>
-<summary><strong>Current source tree · действующие команды, проверка из исходников, модули и лицензия</strong></summary>
-
-**Local-first engineering automation and verifiable QA — under development.**
-
-Argus combines provider-neutral policy, isolated execution, model-assisted planning and evidence. The open-source core is usable without Argus Cloud, Enterprise, private DataLab or the private R&D repository.
-
-## Current implementation
-
-This initial public snapshot contains an **experimental synthetic offline QA slice**: a fixed fixture event, fake model, allowlisted Python tests, a local ledger, hash-bound receipts and an optional Temporal adapter. It rejects arbitrary project code. No live Ollama integration, Cloud/MCP service, general project audit pipeline or production runtime is included.
-
-**Production/beta: NO-GO.** See [status](docs/STATUS.md), [known limitations](docs/KNOWN-LIMITATIONS.md) and [security](SECURITY.md). An unkeyed receipt hash does not authenticate the worker. Strict receipt wire validation remains an open inherited gate; the private owner's unpublished patch was not copied.
-
-## Local verification
-
-Linux x86-64, non-root user, user/network namespaces, Bubblewrap, Python 3.12, prlimit and Go 1.26.10 are required by the exercised synthetic worker.
-
-```sh
-ARGUS_GO_BIN=/absolute/path/to/go1.26.10/bin/go ./scripts/verify-offline.sh
-```
-
-Dependencies are vendored. Verification uses a cleared environment and private network namespaces. Optional Temporal verification requires the explicitly supplied digest-pinned development CLI; see [operations](docs/OPERATIONS.md).
+The [offline audit](docs/AUDIT-CONTRACT.md), [receipt checks](docs/RECEIPTS.md), synthetic demo and [pinned DataLab profile](docs/SDK-UNIT-PROFILE.md) are available in this candidate. No command accepts arbitrary test programs. The [qualification procedure](docs/QUALIFICATION.md) documents full Linux checks. The private modules are optional. Dependencies in the full source checkout are vendored.
 
 ## Components and submodules
 
@@ -60,7 +41,22 @@ See [repository boundaries](docs/REPOSITORIES.md), [product model](docs/PRODUCT-
 
 Argus first-party source is Apache-2.0. Vendored third-party code retains its original licenses and notices. Private submodule repositories are independently governed and are not relicensed by this repository.
 
-</details>
+---
+
+**Техническое задание на публичный релиз Argus v0.1.0**
+
+В готовой версии разработчик получает **локальную утилиту для Linux x86-64**. Она сверяет обязательные проверки с поступившими результатами, проверяет целостность подтверждающих файлов и показывает, что мешает принять сборку.
+
+| Один и тот же утверждённый план | Что получил Argus | Ожидаемое решение |
+|---|---|---|
+| Unit, безопасность, ML, E2E | Все четыре группы успешны, файлы совпадают | **PASS · 0** |
+| Тот же план | Три группы успешны, результат E2E отсутствует | **BLOCKED · 2** с указанием `e2e / NOT_RUN` |
+| Тот же план | Все группы завершились, порог метрики ML не достигнут | **FAIL · 1** с указанием отклонения |
+| Тот же план | Исполнитель E2E запустился, подтверждение завершения потеряно | **UNCERTAIN · 4** с указанием незавершённой попытки |
+
+> **Статус документа.** Ниже приведены обязательные свойства готовой версии и критерии приёмки. Публикация ТЗ не означает выпуск v0.1.0. В [исходной ревизии main](https://github.com/Animus-OSC/argus-connection/tree/cb05ec17d6c466a7dd4557b49b30051695f48841) доступны экспериментальные `demo` и `verify`. Команды `audit`, `run-profile` и строгий разбор квитанций представлены в [кандидате #1](https://github.com/Animus-OSC/argus-connection/pull/1). Фактическая доступность определяется кодом выбранной ревизии и [опубликованными выпусками](https://github.com/Animus-OSC/argus-connection/releases). Допуск к эксплуатации в production не заявлен.
+
+[Результат](#состав-готового-продукта) · [Команды](#интерфейс-cli) · [Решения](#правила-принятия-решения) · [Данные](#контракты-данных) · [Отчёт](#отчёт-для-разработчика) · [Исполнение](#исполнение-и-изоляция) · [ИБ и модели](#безопасность-и-оценка-моделей) · [Space](#приёмка-на-animus-space) · [SDK](#совместимость-sdk) · [Качество](#качество-и-воспроизводимость) · [GitHub](#содержание-репозитория-github) · [Поставка](#публичная-поставка) · [Критерии](#критерии-приёмки)
 
 ## Состав готового продукта
 

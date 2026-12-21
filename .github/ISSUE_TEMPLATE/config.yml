@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help with a report
+    url: https://github.com/Animus-OSC/argus-connection/blob/main/SUPPORT.md
+    about: Read the exit code guide and find the right place to ask.
+  - name: Security reporting
+    url: https://github.com/Animus-OSC/argus-connection/blob/main/SECURITY.md
+    about: Keep vulnerability details out of public issues.

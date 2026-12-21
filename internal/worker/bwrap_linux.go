@@ -23,6 +23,7 @@ import (
 
 	v1 "github.com/Animus-OSC/argus-open/api/v1"
 	syntheticproject "github.com/Animus-OSC/argus-open/examples/synthetic-project"
+	"github.com/Animus-OSC/argus-open/internal/isolate"
 )
 
 const harness = `import sys, unittest
@@ -147,17 +148,7 @@ func (b Bwrap) executeSandbox(parent context.Context, workspace string, op v1.Op
 	}
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
-	args := []string{
-		"--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
-		"--dir", "/usr", "--dir", "/usr/bin", "--dir", "/usr/lib",
-		"--ro-bind", "/usr/bin/python3.12", "/usr/bin/python3.12",
-		"--ro-bind", "/usr/bin/prlimit", "/usr/bin/prlimit",
-		"--ro-bind", "/usr/lib/python3.12", "/usr/lib/python3.12",
-		"--ro-bind", "/usr/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu",
-		"--ro-bind", "/usr/lib64", "/usr/lib64",
-		"--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-		"--proc", "/proc", "--dev", "/dev", "--size", "16777216", "--tmpfs", "/tmp",
-	}
+	args := isolate.Base()
 	var fds []*os.File
 	defer func() {
 		for _, f := range fds {
@@ -200,11 +191,8 @@ func (b Bwrap) executeSandbox(parent context.Context, workspace string, op v1.Op
 		"--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp",
 		"/usr/bin/prlimit", "--cpu=5", "--as=268435456", "--fsize=1048576", "--nofile=64", "--nproc=1", "--core=0", "--",
 		"/usr/bin/python3.12", "-I", "-S", "-B", "/runner/qa.py")
-	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
+	cmd := isolate.Command(ctx, args...)
 	cmd.ExtraFiles = fds
-	// The parent environment is not passed to bwrap either.
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
-	cmd.WaitDelay = 2 * time.Second
 	var stdout, stderr boundedOutput
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	started := time.Now().UTC()

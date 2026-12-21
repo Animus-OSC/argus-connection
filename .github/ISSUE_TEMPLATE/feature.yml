@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a measurable improvement to an offline QA workflow.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a hypothetical example. Keep private artifacts and sensitive issues out of this public form. For vulnerabilities, follow [SECURITY.md](https://github.com/Animus-OSC/argus-connection/blob/main/SECURITY.md).
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to decide?
+      description: Describe the current workflow and what prevents a decision.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: Include the input and expected output for one small public example.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance test and limits
+      description: Give a success case and a refusal case. Mention compatibility and permission changes.
+    validations:
+      required: true

@@ -65,7 +65,9 @@ func TestReceiptExportFailureKeepsDurableCompletionAndRejectsReplay(t *testing.T
 	root := t.TempDir()
 	state := filepath.Join(root, "state")
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"demo", "--state-dir", state, "--out", filepath.Join(root, "missing", "receipt.json")}, &stdout, &stderr)
+	// Inject an I/O error only at publication. A missing parent is now
+	// a preflight refusal and cannot represent a post-execution failure.
+	code := demo(state, filepath.Join(root, "receipt.json"), "synthetic-tenant", "synthetic-project", "synthetic-task-1", "synthetic-key-1", &stdout, &stderr, func(string, []byte) error { return os.ErrPermission })
 	if code == 2 && os.Getenv("ARGUS_REQUIRE_SANDBOX") != "1" {
 		t.Skip("sandbox unavailable")
 	}
@@ -80,5 +82,18 @@ func TestReceiptExportFailureKeepsDurableCompletionAndRejectsReplay(t *testing.T
 	stderr.Reset()
 	if code := run([]string{"demo", "--state-dir", state, "--out", filepath.Join(root, "retry.json")}, &stdout, &stderr); code != 2 {
 		t.Fatal("completed task was replayed after export failure")
+	}
+}
+
+func TestInvalidDestinationRejectedBeforeWork(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"demo", "--state-dir", state, "--out", filepath.Join(dir, "absent", "x")}, &stdout, &stderr)
+	if code != 2 || stdout.Len() != 0 || !bytes.Contains(stderr.Bytes(), []byte("receipt parent")) {
+		t.Fatalf("expected preflight refusal: %d %s", code, stderr.String())
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("state directory created")
 	}
 }

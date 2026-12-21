@@ -54,13 +54,13 @@ func (e Engine) Run(ctx context.Context, task v1.Task) v1.Outcome {
 	modelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	caps, err := e.Model.Capabilities(modelCtx)
-	if err != nil || !caps.LocalOnly || !caps.StructuredOutput || !caps.Cancellation ||
+	if modelCtx.Err() != nil || err != nil || !caps.LocalOnly || !caps.StructuredOutput || !caps.Cancellation ||
 		caps.MaxInputBytes < 256 || caps.MaxOutputBytes < 1 || caps.MaxConcurrent < 1 ||
 		caps.MaxContextTokens < 1 || caps.MaxOutputTokens < 1 || caps.MaxOutputTokens > caps.MaxContextTokens {
 		return abort("model_capabilities_unavailable")
 	}
 	identity, err := e.Model.Health(modelCtx)
-	if err != nil || identity.Digest != p.ModelDigest || identity.Provider == "" {
+	if modelCtx.Err() != nil || err != nil || identity.Digest != p.ModelDigest || identity.Provider == "" {
 		return abort("model_unavailable_or_identity_mismatch")
 	}
 	limit := min(8192, caps.MaxOutputBytes)
@@ -71,8 +71,10 @@ func (e Engine) Run(ctx context.Context, task v1.Task) v1.Outcome {
 		return abort("model_context_limit")
 	}
 	response, err := e.Model.Plan(modelCtx, request)
-	if err != nil || response.Identity != identity || len(response.Plan) > limit ||
-		response.Usage.OutputBytes != int64(len(response.Plan)) {
+	if modelCtx.Err() != nil || err != nil || response.Identity != identity || len(response.Plan) > limit ||
+		response.Usage.OutputBytes != int64(len(response.Plan)) ||
+		response.Usage.OutputTokens < 0 || response.Usage.OutputTokens > int64(request.MaxOutputTokens) ||
+		response.Usage.InputTokens < 0 || response.Usage.InputTokens > int64(caps.MaxContextTokens)-response.Usage.OutputTokens {
 		return abort("model_plan_unavailable")
 	}
 	op, err := policy.ParsePlan(response.Plan, p.RequiredOperation)
@@ -86,6 +88,9 @@ func (e Engine) Run(ctx context.Context, task v1.Task) v1.Outcome {
 	defer cleanup()
 	if snapshot.Version != v1.SnapshotVersion || snapshot.SourceSHA != task.SourceSHA || snapshot.Ref == "" {
 		return abort("source_identity_mismatch")
+	}
+	if ctx.Err() != nil {
+		return abort("cancelled_before_execution")
 	}
 	observation, err := e.Worker.Execute(ctx, snapshot, op)
 	if err != nil {

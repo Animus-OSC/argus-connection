@@ -7,10 +7,9 @@ import (
 	"errors"
 	"io"
 	"regexp"
-	"strings"
-	"unicode/utf8"
 
 	v1 "github.com/Animus-OSC/argus-open/api/v1"
+	"github.com/Animus-OSC/argus-open/internal/wire"
 )
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -25,7 +24,7 @@ func ValidTask(t v1.Task) bool {
 	return t.Version == v1.TaskVersion && idPattern.MatchString(t.TaskID) &&
 		idPattern.MatchString(t.TenantID) && idPattern.MatchString(t.ProjectID) &&
 		idPattern.MatchString(t.IdempotencyKey) && shaPattern.MatchString(t.SourceSHA) &&
-		len(t.Signature) == 64
+		ValidDigest("sha256:"+t.Signature)
 }
 
 // ParsePlan rejects unknown fields, extra JSON, excess output, duplicate and
@@ -62,17 +61,7 @@ func ParsePlan(raw []byte, required string) (v1.Operation, error) {
 
 // encoding/json accepts duplicate object names by default. Reject them before
 // decoding so two consumers cannot interpret an attacker-controlled plan differently.
-func UniqueJSON(raw []byte) bool {
-	if !utf8.Valid(raw) {
-		return false
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if err := uniqueValue(d, 0); err != nil {
-		return false
-	}
-	_, err := d.Token()
-	return err == io.EOF
-}
+func UniqueJSON(raw []byte) bool { return wire.Unique(raw, 16) }
 
 // ExactKeys prevents encoding/json's case-insensitive field matching from
 // accepting names that the versioned JSON schema does not recognize.
@@ -87,51 +76,4 @@ func ExactKeys(raw []byte, keys ...string) bool {
 		}
 	}
 	return true
-}
-
-func uniqueValue(d *json.Decoder, depth int) error {
-	if depth > 16 {
-		return errors.New("JSON nesting limit")
-	}
-	token, err := d.Token()
-	if err != nil {
-		return err
-	}
-	delim, isDelim := token.(json.Delim)
-	if !isDelim {
-		return nil
-	}
-	switch delim {
-	case '{':
-		seen := map[string]bool{}
-		for d.More() {
-			key, err := d.Token()
-			name, ok := key.(string)
-			name = strings.ToLower(name)
-			if err != nil || !ok || seen[name] {
-				return errors.New("duplicate or invalid key")
-			}
-			seen[name] = true
-			if err := uniqueValue(d, depth+1); err != nil {
-				return err
-			}
-		}
-		end, err := d.Token()
-		if err != nil || end != json.Delim('}') {
-			return errors.New("invalid object")
-		}
-	case '[':
-		for d.More() {
-			if err := uniqueValue(d, depth+1); err != nil {
-				return err
-			}
-		}
-		end, err := d.Token()
-		if err != nil || end != json.Delim(']') {
-			return errors.New("invalid array")
-		}
-	default:
-		return errors.New("unexpected delimiter")
-	}
-	return nil
 }

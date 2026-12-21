@@ -1,0 +1,8 @@
+# Maintainer with verified repository admin access. Independent approval
+# must come from another authorized reviewer when the owner is the author.
+*                 @AnimusOSC
+/schemas/         @AnimusOSC
+/internal/        @AnimusOSC
+/pkg/             @AnimusOSC
+/scripts/         @AnimusOSC
+/.github/         @AnimusOSC

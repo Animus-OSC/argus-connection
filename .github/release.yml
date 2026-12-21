@@ -1,0 +1,14 @@
+changelog:
+  categories:
+    - title: Contracts and compatibility
+      labels: [contracts, sdk]
+    - title: Continuous integration
+      labels: [ci]
+    - title: Packaging and verification
+      labels: [release]
+    - title: Documentation
+      labels: [documentation]
+    - title: Corrections
+      labels: [bug]
+    - title: Other changes
+      labels: ["*"]

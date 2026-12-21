@@ -1,0 +1,47 @@
+name: Verify release build
+# Build and compare only. No tag creation, account mutation, OIDC or publication.
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Independent full source commit approved for verification
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.repository == 'Animus-OSC/argus-connection' && github.ref == 'refs/tags/v0.1.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      APPROVED: ${{ inputs.reviewed_sha }}
+      GOTOOLCHAIN: local
+      GOENV: "off"
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Bind tag and approved public SDK
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED" =~ ^[0-9a-f]{40}$ ]]
+          test "$APPROVED" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$APPROVED"
+          test "$(git config -f .gitmodules submodule.modules/sdk.url)" = https://github.com/Animus-OSC/argus-sdk.git
+          git -c protocol.file.allow=never submodule update --init --checkout -- modules/sdk
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Compare two fresh build caches and verify archive
+        run: |
+          set -euo pipefail
+          for attempt in a b; do
+            python3 -B scripts/release.py build --go "$(command -v go)" --commit "$APPROVED" \
+              --run-id "$GITHUB_RUN_ID" --out "$RUNNER_TEMP/$attempt"
+          done
+          diff -qr "$RUNNER_TEMP/a" "$RUNNER_TEMP/b"
+          cat "$RUNNER_TEMP/a/SHA256SUMS"

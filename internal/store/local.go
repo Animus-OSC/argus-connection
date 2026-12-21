@@ -20,7 +20,7 @@ import (
 type Local struct{ root string }
 
 func NewLocal(root string) (*Local, error) {
-	if !filepath.IsAbs(root) {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
 		return nil, errors.New("ledger path must be absolute")
 	}
 	if err := privateDir(root); err != nil {

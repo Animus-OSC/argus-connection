@@ -8,4 +8,4 @@ No production deployment, release, protected-policy change, secret access, runne
 
 Private module initialization is explicit and permission-bound. Do not copy Cloud/Enterprise/DataLab implementation, credentials, internal logs or private history into this public repository. Preserve upstream notices. Changes to public/private boundaries or security-sensitive code require independent review.
 
-Current runtime scope is synthetic-only. Product plans and submodule availability are not implemented runtime capabilities. Do not turn absent or skipped checks into PASS.
+Execution is limited to the fixed synthetic fixture and reviewed, source-pinned DataLab unit profile. The finalizer accepts local data only. Never add a path for arbitrary commands. Product plans and submodule availability are not implemented runtime capabilities. Do not turn absent or skipped checks into PASS.

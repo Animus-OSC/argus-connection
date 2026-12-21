@@ -1,0 +1,57 @@
+name: Independent reproduction
+description: Share the result of running the two public offline examples.
+title: "[Reproduction] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Try the public examples](https://github.com/Animus-OSC/argus-connection/blob/main/docs/REPRODUCE.md). Reporting is voluntary and public. Share only synthetic results. Omit host names, paths, logs and identifiers. Report security concerns using [SECURITY.md](https://github.com/Animus-OSC/argus-connection/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Argus version and release tag or full source commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and CPU architecture
+    validations:
+      required: true
+  - type: dropdown
+    id: example
+    attributes:
+      label: Public example attempted
+      options:
+        - Both public audit cases
+        - results-pass.json only
+        - results-incomplete.json only
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected verdict and exit code for each case
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed verdict and E2E row for each case
+      description: Say which step stopped you if no report appeared.
+    validations:
+      required: true
+  - type: input
+    id: codes
+    attributes:
+      label: Observed process exit codes
+      description: Use “no exit” for an interrupted process.
+    validations:
+      required: true
+  - type: input
+    id: elapsed
+    attributes:
+      label: Minutes to the first report you could explain
+      description: Start when opening the instructions. If blocked, give minutes spent and the stopping point.
+    validations:
+      required: true

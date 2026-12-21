@@ -12,10 +12,15 @@ import (
 
 	v1 "github.com/Animus-OSC/argus-open/api/v1"
 	"github.com/Animus-OSC/argus-open/internal/policy"
+	"github.com/Animus-OSC/argus-open/internal/wire"
 )
 
 var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// time.Time also accepts non-RFC3339 offsets and fractional commas.
+// The typed decoder checks the calendar, hours, minutes and seconds.
+var timestamp = regexp.MustCompile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$")
 
 func TaskDigest(t v1.Task) string {
 	b, _ := json.Marshal(t)
@@ -23,18 +28,34 @@ func TaskDigest(t v1.Task) string {
 	return "sha256:" + hex.EncodeToString(h[:])
 }
 
-// Decode enforces exact v1 JSON field names and rejects duplicate or trailing
-// data before a caller verifies the independently held digest.
+// Decode enforces exact v1 JSON field names, required non-null values and
+// unambiguous encoding before verification against an independently held digest.
 func Decode(raw []byte) (v1.Envelope, error) {
 	var e v1.Envelope
-	if len(raw) == 0 || len(raw) > 64<<10 || !policy.UniqueJSON(raw) || !policy.ExactKeys(raw, "receipt", "sha256") {
+	if len(raw) == 0 || len(raw) > 64<<10 || !policy.UniqueJSON(raw) {
 		return e, errors.New("invalid evidence encoding")
 	}
-	var top, receipt map[string]json.RawMessage
-	if json.Unmarshal(raw, &top) != nil || !policy.ExactKeys(top["receipt"], "version", "task_id", "tenant_id", "project_id", "source_sha", "idempotency_key", "event_sha256", "policy_version", "model", "observation", "state") ||
-		json.Unmarshal(top["receipt"], &receipt) != nil || !policy.ExactKeys(receipt["model"], "provider", "digest") ||
-		!policy.ExactKeys(receipt["observation"], "operation", "worker", "exit_code", "tests_run", "started_at", "finished_at", "output_sha256") {
-		return e, errors.New("invalid evidence fields")
+	top, err := requiredObject(raw, "receipt", "sha256")
+	if err != nil {
+		return e, err
+	}
+	receipt, err := requiredObject(top["receipt"], "version", "task_id", "tenant_id", "project_id", "source_sha", "idempotency_key", "event_sha256", "policy_version", "model", "observation", "state")
+	if err != nil {
+		return e, err
+	}
+	if _, err := requiredObject(receipt["model"], "provider", "digest"); err != nil {
+		return e, err
+	}
+	obs, err := requiredObject(receipt["observation"], "operation", "worker", "exit_code", "tests_run", "started_at", "finished_at", "output_sha256")
+	if err != nil {
+		return e, err
+	}
+
+	for _, key := range []string{"started_at", "finished_at"} {
+		var stamp string
+		if json.Unmarshal(obs[key], &stamp) != nil || !timestamp.MatchString(stamp) {
+			return e, errors.New("invalid timestamp syntax")
+		}
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
@@ -45,6 +66,22 @@ func Decode(raw []byte) (v1.Envelope, error) {
 		return e, errors.New("trailing evidence")
 	}
 	return e, nil
+}
+
+// encoding/json treats null as a no-op for scalar fields, including an int's
+// zero value. Inspect the wire values before typed decoding can erase that fact.
+func requiredObject(raw []byte, fields ...string) (map[string]json.RawMessage, error) {
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil || len(object) != len(fields) {
+		return nil, errors.New("invalid evidence fields")
+	}
+	for _, field := range fields {
+		value, present := object[field]
+		if !present || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return nil, errors.New("missing or null evidence field")
+		}
+	}
+	return object, nil
 }
 
 func Seal(r v1.Receipt) (v1.Envelope, error) {
@@ -75,9 +112,9 @@ func Verify(e v1.Envelope, expected string) error {
 func validate(r v1.Receipt) error {
 	o := r.Observation
 	if r.Version != v1.ReceiptVersion || !policy.ValidIdentifier(r.TaskID) || !policy.ValidIdentifier(r.TenantID) || !policy.ValidIdentifier(r.ProjectID) || !policy.ValidIdentifier(r.IdempotencyKey) || !digestPattern.MatchString(r.EventSHA256) ||
-		!commitPattern.MatchString(r.SourceSHA) || r.PolicyVersion == "" ||
-		r.Model.Provider == "" || !digestPattern.MatchString(r.Model.Digest) ||
-		o.Operation != v1.UnitOperation || o.Worker == "" || o.TestsRun < 1 || o.TestsRun > 99999 || o.ExitCode < 0 || o.ExitCode > 255 ||
+		!commitPattern.MatchString(r.SourceSHA) || !wire.Text(r.PolicyVersion, 64<<10) ||
+		!wire.Text(r.Model.Provider, 64<<10) || !digestPattern.MatchString(r.Model.Digest) ||
+		o.Operation != v1.UnitOperation || !wire.Text(o.Worker, 64<<10) || o.TestsRun < 1 || o.TestsRun > 99999 || o.ExitCode < 0 || o.ExitCode > 255 ||
 		o.StartedAt.IsZero() || o.FinishedAt.Before(o.StartedAt) || !digestPattern.MatchString(o.OutputSHA256) {
 		return errors.New("incomplete receipt")
 	}
