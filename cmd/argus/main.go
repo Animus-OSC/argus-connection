@@ -85,9 +85,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+// Require disjoint paths even before the state directory exists. A receipt
+// named "active" in the ledger would permanently occupy the worker lock.
+func containsPath(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	return err != nil || rel == "." || filepath.IsLocal(rel)
+}
+
 func demo(stateDir, outPath, tenant, projectID, taskID, key string, stdout, stderr io.Writer, publish func(string, []byte) error) int {
 	if filepath.Clean(stateDir) != stateDir || filepath.Clean(outPath) != outPath || !localio.PlainDir(filepath.Dir(outPath)) {
 		fmt.Fprintln(stderr, "BLOCKED: use canonical paths and an existing receipt parent without links")
+		return 2
+	}
+	if containsPath(stateDir, outPath) || containsPath(outPath, stateDir) {
+		fmt.Fprintln(stderr, "BLOCKED: receipt and ledger paths overlap")
 		return 2
 	}
 	if _, err := os.Lstat(outPath); !errors.Is(err, os.ErrNotExist) {
@@ -138,7 +149,10 @@ func demo(stateDir, outPath, tenant, projectID, taskID, key string, stdout, stde
 			return 4
 		}
 	}
-	_ = json.NewEncoder(stdout).Encode(result)
+	if err := json.NewEncoder(stdout).Encode(result); err != nil {
+		fmt.Fprintln(stderr, "UNCERTAIN: result output failed, inspect the ledger before retry")
+		return 4
+	}
 	switch result.State {
 	case v1.Pass:
 		return 0

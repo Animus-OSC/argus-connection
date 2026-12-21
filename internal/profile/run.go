@@ -186,6 +186,30 @@ func assess(e execution) (audit.State, *int, int, string) {
 	if err != nil || !report.Completed {
 		return audit.Uncertain, nil, 0, "Typed test completion is absent, malformed or incomplete"
 	}
+	checks, failures, incomplete := 0, 0, false
+	for _, record := range report.Records {
+		if record.Status != "SKIP" {
+			checks++
+		}
+		switch record.Status {
+		case "FAIL", "ERROR":
+			failures++
+		case "SKIP", "XFAIL", "XPASS":
+			incomplete = true
+		}
+	}
+	// Match the embedded driver's exit contract before applying catalog policy.
+	// Even a skipped test cannot explain a contradictory process exit.
+	exit := 0
+	switch {
+	case failures > 0:
+		exit = 1
+	case incomplete || len(report.DiscoveredIDs) == 0:
+		exit = 3
+	}
+	if e.ExitCode != exit {
+		return audit.Uncertain, nil, checks, "Process exit contradicts the typed test result"
+	}
 	if !strings.HasPrefix(report.PythonVersion, "3.12.") {
 		return audit.Blocked, nil, 0, "The reviewed profile requires Python 3.12"
 	}
@@ -201,31 +225,14 @@ func assess(e execution) (audit.State, *int, int, string) {
 			return audit.Blocked, nil, 0, "Required test identities differ from the reviewed catalog"
 		}
 	}
-	checks, failures, incomplete := 0, 0, false
-	for _, record := range report.Records {
-		if record.Status != "SKIP" {
-			checks++
-		}
-		switch record.Status {
-		case "FAIL", "ERROR":
-			failures++
-		case "SKIP", "XFAIL", "XPASS":
-			incomplete = true
-		}
-	}
 	if incomplete {
 		return audit.Blocked, nil, checks, "Skipped or expected-failure tests do not satisfy the required unit profile"
 	}
 	if checks != len(expected) {
 		return audit.Blocked, nil, checks, "Not every required test completed"
 	}
-	if failures > 0 && e.ExitCode == 1 {
-		exit := 1
+	if failures > 0 {
 		return audit.Fail, &exit, checks, "Required SDK tests completed with observed failures or errors"
 	}
-	if failures == 0 && e.ExitCode == 0 {
-		exit := 0
-		return audit.Pass, &exit, checks, "All reviewed SDK unit tests completed successfully; this is not service, ML quality or production evidence"
-	}
-	return audit.Uncertain, nil, checks, "Process exit contradicts the typed test result"
+	return audit.Pass, &exit, checks, "All reviewed SDK unit tests completed successfully; this is not service, ML quality or production evidence"
 }

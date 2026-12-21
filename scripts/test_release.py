@@ -1,14 +1,16 @@
 """Offline packaging invariants. Test ELF bytes are inert, never executed."""
-from io import BytesIO
+from io import BytesIO, StringIO
 import gzip
 import json
 import os
+import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import qualify
 import release as dist
 import release_spdx
 
@@ -116,9 +118,31 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dist.sample(self.files)
 
+        # Qualification runs both positive and deliberately blocked examples.
+        # A signal or a lost verdict must survive the wrapper as UNCERTAIN.
+        def run_example(expected):
+            return qualify.invoke("argus", self.out, expected, "demo")
+
+        for expected, actual, result in ((0, 0, 0), (2, 2, 0), (0, 1, 1), (0, 2, 2),
+                                         (2, 0, 2), (0, 4, 4), (2, -9, 4), (0, 137, 4),
+                                         (0, subprocess.TimeoutExpired("argus", 75), 4)):
+            with (
+                self.subTest(expected=expected, actual=actual),
+                patch("sys.stderr", new=StringIO()) as stderr,
+                patch.object(qualify.subprocess, "run") as child,
+                patch.object(qualify, "run", run_example),
+            ):
+                if isinstance(actual, Exception):
+                    child.side_effect = actual
+                else:
+                    child.return_value.returncode = actual
+                self.assertEqual(qualify.main(expected), result)
+                self.assertEqual("UNCERTAIN" in stderr.getvalue(), result == 4)
+                child.assert_called_once()
+
     def test_no_dev_promotion(self):
         with self.assertRaises(ValueError):
-            dist.bundle(self.data, self.files, STAMP, SHA, "go1.26.12", False, None)
+            dist.bundle(self.data, self.files, STAMP, SHA, "go1.26.10", False, None)
 
     def test_file_limits(self):
         with self.assertRaises(ValueError):

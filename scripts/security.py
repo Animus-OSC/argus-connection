@@ -9,6 +9,10 @@ import argparse
 from collections import Counter
 import datetime
 import hashlib
+import io
+import stat
+import zipfile
+import zlib
 import json
 import os
 from pathlib import Path
@@ -64,7 +68,68 @@ def validate_age(mtime, now):
     # This checks the local file timestamp, not upstream publication time or
     # database authenticity; those limitations are explicit in the runbook.
     if mtime > now + 60 or now - mtime > 24 * 60 * 60:
-        raise GateError("OSV Go snapshot timestamp is stale or in the future")
+        raise GateError("vulnerability snapshot timestamp is stale or in the future")
+
+
+def unpack_snapshot(path, expected_sha256, target):
+    """Validate the official vulndb.zip layout and unpack into a fresh private directory."""
+    validate_age(path.stat().st_mtime, time.time())
+    if not path.is_file() or path.stat().st_size > 32 << 20:
+        raise GateError("invalid Go database snapshot size or type")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise GateError("Go database snapshot SHA-256 mismatch")
+    target.mkdir(mode=0o700)
+    (target / "index").mkdir()
+    (target / "ID").mkdir()
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        files = archive.infolist()
+        names = set(archive.namelist())
+        if len(files) > 50000 or len(names) != len(files) or sum(i.file_size for i in files) > 128 << 20:
+            raise GateError("duplicate or excessive Go database entries")
+        for entry in files:
+            name = entry.filename
+            if entry.orig_filename != name or not re.fullmatch(
+                    r"index/(?:db|vulns|modules)\.json|ID/GO-[0-9]{4}-[0-9]{4,}\.json", name) or \
+                    stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG) or \
+                    entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or entry.flag_bits & 1:
+                raise GateError("unexpected Go database archive entry")
+            (target / name).write_bytes(archive.read(entry))
+    def index(name):
+        return strict_json_loads((target / "index" / (name + ".json")).read_bytes())
+    vulns, modules = index("vulns"), index("modules")
+    ids = {item["id"] for item in vulns}
+    indexed = {item["id"] for module in modules for item in module["vulns"]}
+    if len(ids) != len(vulns) or NEGATIVE_ID not in ids or ids != indexed or \
+            not any(module["path"] == "stdlib" for module in modules) or \
+            names != {"index/db.json", "index/vulns.json", "index/modules.json"} | \
+            {"ID/" + identity + ".json" for identity in ids}:
+        raise GateError("incomplete Go vulnerability database")
+    return index("db")["modified"]
+
+
+ARCHIVE_REASON = "// #nosec G204 -- sha is 40 lowercase hex digits; subdir is empty or the fixed python subtree."
+REVIEWED_SUPPRESSIONS = (
+    ("internal/isolate/command_linux.go",
+     "// #nosec G204 -- fixed absolute bwrap path, compiled profiles supply argv directly without a shell.",
+     'cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)'),
+    ("internal/source/archive.go", ARCHIVE_REASON, 'cmd := exec.CommandContext(ctx, "/usr/bin/git", archiveArgs...)'),
+    ("internal/source/archive.go", ARCHIVE_REASON, 'cmd := exec.CommandContext(treeCtx, "/usr/bin/git", treeArgs...)'),
+)
+
+
+def check_suppressions(root):
+    found = []
+    for path in root.rglob("*.go"):
+        rel = path.relative_to(root)
+        if rel.parts[0] in ("vendor", ".git"):
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines() + [""]
+        for line, following in zip(lines, lines[1:]):
+            if "#nosec" in line or "gosec:disable" in line:
+                found.append((rel.as_posix(), line.strip(), following.strip()))
+    if Counter(found) != Counter(REVIEWED_SUPPRESSIONS):
+        raise GateError("gosec suppression scope, rule or justification changed")
 
 
 def parse_stream(data):
@@ -112,7 +177,7 @@ def osv_result(data, expected, source):
     return ids, len(seen)
 
 
-def govuln_result(data, expected, expected_roots):
+def govuln_result(data, expected, expected_roots, database=GO_DB):
     items = parse_stream(data)
     if not items or "config" not in items[0]:
         raise GateError("govulncheck JSON lacks its first config message")
@@ -121,7 +186,7 @@ def govuln_result(data, expected, expected_roots):
     if len(configs) != 1 or configs[0].get("protocol_version") != "v1.0.0" or \
             configs[0].get("scanner_name") != "govulncheck" or \
             configs[0].get("scanner_version") != "v1.9.0" or \
-            configs[0].get("db") != GO_DB or configs[0].get("go_version") != "go1.26.10" or \
+            configs[0].get("db") != database or configs[0].get("go_version") != "go1.26.12" or \
             configs[0].get("scan_level") != "symbol" or configs[0].get("scan_mode") != "source" or \
             len(sboms) != 1:
         raise GateError("govulncheck did not report the expected database, toolchain and source scan")
@@ -149,7 +214,7 @@ def govuln_result(data, expected, expected_roots):
             raise GateError("govulncheck SBOM has malformed or duplicate modules")
         graph[module["path"]] = module.get("version")
     actual = {k: v for k, v in graph.items() if k not in ("stdlib", "github.com/Animus-OSC/argus-open")}
-    if sbom.get("go_version") != "go1.26.10" or graph.get("stdlib") != "v1.26.10" or \
+    if sbom.get("go_version") != "go1.26.12" or graph.get("stdlib") != "v1.26.12" or \
             "github.com/Animus-OSC/argus-open" not in graph or actual != expected or \
             Counter(roots) != Counter(expected_roots):
         raise GateError("govulncheck reported an incomplete module graph, standard library or source roots")
@@ -241,11 +306,13 @@ def go_source_roots(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--go", required=True, help="absolute path to Go 1.26.10")
+    parser.add_argument("--go", required=True, help="absolute path to Go 1.26.12")
     parser.add_argument("--tools", required=True, help="directory containing the pinned tools")
     parser.add_argument("--osv-cache", required=True, help="directory holding the local OSV database")
     parser.add_argument("--report-dir", required=True, help="new private directory outside the checkout")
     parser.add_argument("--allow-online-go-db", action="store_true", help="explicitly query https://vuln.go.dev")
+    parser.add_argument("--go-db-snapshot", type=Path, help="official vulndb.zip for offline scanning")
+    parser.add_argument("--go-db-sha256", help="expected SHA-256 of the official vulnerability snapshot")
     parser.add_argument("--allow-dirty", action="store_true", help="development only; never exact-SHA evidence")
     args = parser.parse_args()
     os.umask(0o077)
@@ -257,7 +324,9 @@ def main():
         report = report_path(args.report_dir)
         report.mkdir(mode=0o700, parents=False, exist_ok=False)
         summary_path = report / "summary.json"
-        if not args.allow_online_go_db:
+        if bool(args.go_db_snapshot) != bool(args.go_db_sha256) or (args.allow_online_go_db and args.go_db_snapshot):
+            raise GateError("offline Go snapshot requires its SHA-256 and excludes online access")
+        if not args.allow_online_go_db and not args.go_db_snapshot:
             raise GateError("Go vulnerability database network access was not explicitly enabled")
         db = cache / "osv-scalibr" / "Go" / "all.zip"
         validate_age(db.stat().st_mtime, time.time())
@@ -275,6 +344,13 @@ def main():
 
         with tempfile.TemporaryDirectory(prefix="argus-security-") as temp:
             temp_path = Path(temp)
+            database = GO_DB
+            if args.go_db_snapshot:
+                target = temp_path / "vulndb"
+                modified = unpack_snapshot(args.go_db_snapshot, args.go_db_sha256, target)
+                database = target.resolve().as_uri()
+                summary["go_snapshot"] = {"sha256": args.go_db_sha256, "freshness_policy_hours": 24,
+                                          "modified": modified}
             (temp_path / "osv-empty.toml").write_text("", encoding="utf-8")
             env = {"PATH": str(go.parent) + ":/usr/bin:/bin", "HOME": temp, "TMPDIR": temp,
                    "GOCACHE": str(temp_path / "gocache"), "GOMODCACHE": str(temp_path / "modcache"),
@@ -291,7 +367,7 @@ def main():
                 raise GateError("dirty or ignored files cannot be used for exact-SHA security evidence")
             goversion = run([str(go), "version"], env)
             metadata = run([str(go), "version", "-m", str(tools / "govulncheck")], env)
-            if goversion.returncode or "go1.26.10 " not in goversion.stdout or metadata.returncode or \
+            if goversion.returncode or "go1.26.12 " not in goversion.stdout or metadata.returncode or \
                     "golang.org/x/vuln\tv1.9.0\t" not in metadata.stdout:
                 raise GateError("Go or govulncheck version mismatch")
             mod = run([str(go), "mod", "edit", "-json"], env)
@@ -328,9 +404,12 @@ def main():
                     summary["checks"][label] = {"status": "FAIL" if ids else "PASS", "packages": count,
                                                  "advisories": sorted(ids)}
 
-            vuln = run([str(tools / "govulncheck"), "-json", "-test", "-db", GO_DB, "./..."], env, offline=False)
+            vuln = run([str(tools / "govulncheck"), "-json", "-test", "-db", database, "./..."],
+                       env, offline=not args.allow_online_go_db)
             (report / "govulncheck.json").write_text(vuln.stdout, encoding="utf-8")
-            config, result = govuln_result(vuln.stdout, expected, expected_roots)
+            config, result = govuln_result(vuln.stdout, expected, expected_roots, database)
+            if args.go_db_snapshot and config["db_last_modified"] != modified:
+                raise GateError("Go database timestamp differs from snapshot")
             if vuln.returncode != 0:
                 raise GateError("govulncheck JSON scan did not complete successfully")
             advisories = result["advisories"]
@@ -346,10 +425,11 @@ def main():
                 "findings": result["findings"], "advisories": advisories,
                 "blocking_reasons": reasons, "db_last_modified": config["db_last_modified"]}
 
+            check_suppressions(ROOT)
             sast_args = [str(tools / "gosec"), "-fmt=json", "-concurrency=2",
                          "-nosec-require-justification", "-nosec-require-rules"]
             for label, cwd, scan_env, extra, exceptions in (
-                ("gosec", ROOT, env, ["-exclude-dir=examples/external-adapter"], 3),
+                ("gosec", ROOT, env, ["-exclude-dir=examples/external-adapter"], len(REVIEWED_SUPPRESSIONS)),
                 ("gosec_external_example", ROOT / "examples/external-adapter",
                  dict(env, GOFLAGS="-mod=mod"), [], 0),
             ):
@@ -381,7 +461,7 @@ def main():
                 raise GateError("source changed during security scan")
             summary["status"] = aggregate_status(summary["checks"])
     except (GateError, OSError, ValueError, KeyError, TypeError, AttributeError,
-            IndexError, json.JSONDecodeError) as exc:
+            IndexError, zipfile.BadZipFile, zlib.error, EOFError, json.JSONDecodeError) as exc:
         summary["error"] = str(exc)
     summary["completed_at_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     if "summary_path" in locals():

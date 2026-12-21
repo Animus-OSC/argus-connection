@@ -15,7 +15,7 @@ The [plan](../examples/audit-finalizer/plan.json) requires unit, security, ML an
 
 Use Linux x86-64 and Bash. No account is needed. All files are [public synthetic fixtures](../examples/audit-finalizer/). The audit reads observations and evidence without executing project tests. A ready binary needs no Go, Python, Git, model or network connection.
 
-If building the candidate from a reviewed checkout, run the following with Go 1.26.10 and Git at its root. Keep the output outside the checkout. When using a verified archive instead, start at the extracted root and skip this block.
+If building the candidate from a reviewed checkout, run the following with Go 1.26.12 and Git at its root. Keep the output outside the checkout. When using a verified archive instead, start at the extracted root and skip this block.
 
 ```bash
 set -eu
@@ -23,7 +23,7 @@ git rev-parse HEAD
 build=$(mktemp -d)
 bin="$build/argus"
 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
-  go build -buildvcs=false -mod=vendor -trimpath -ldflags="-X main.version=0.1.0-dev -X main.commit=$(git rev-parse HEAD)" -o "$bin" ./cmd/argus
+  go build -buildvcs=false -mod=vendor -trimpath -ldflags="-buildid= -X main.version=0.1.0 -X main.commit=$(git rev-parse HEAD)" -o "$bin" ./cmd/argus
 ```
 
 Run these commands in the same shell. For the archive use `bin=./argus`. Start timing when you open these instructions and stop when you can explain the first report.

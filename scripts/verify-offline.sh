@@ -5,8 +5,8 @@ set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 go_bin="${ARGUS_GO_BIN:-$(command -v go)}"
-if [[ ! "$go_bin" = /* || ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.10 "* ]]; then
-  echo 'An absolute ARGUS_GO_BIN for Go 1.26.10 is required.' >&2
+if [[ ! "$go_bin" = /* || ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.1"[02]" "* ]]; then
+  echo 'An absolute ARGUS_GO_BIN for Go 1.26.12 (or 1.26.10 for reference tests) is required.' >&2
   exit 2
 fi
 if [[ "$(id -u)" == 0 ]]; then

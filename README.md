@@ -4,7 +4,7 @@
 
 **Автономный аудит сборки для Linux x86-64.** Argus сверяет результаты с утверждённым планом. Если три группы прошли, а четвёртая не отчиталась, результат будет `BLOCKED`.
 
-**Development build · 0.1.0-dev · выпуск не подтверждён.** The local auditor runs without a network connection or runtime dependencies. The experimental executors require a separate prepared Linux host. Review [status](docs/STATUS.md) before using any [published assets](https://github.com/Animus-OSC/argus-connection/releases).
+**Local build · 0.1.0 · публичный выпуск не подтверждён.** The local auditor runs without a network connection or runtime dependencies. The experimental executors require a separate prepared Linux host. Review [status](docs/STATUS.md) before using any [published assets](https://github.com/Animus-OSC/argus-connection/releases).
 
 [Run both examples](docs/REPRODUCE.md) · [По-русски](docs/START.ru.md) · [Install and verify](docs/VERIFY-RELEASE.md) · [Your plan](docs/AUDIT-CONTRACT.md) · [CI](docs/INTEGRATIONS.md) · [Receipts](docs/RECEIPTS.md) · [SDK](docs/SDK-COMPATIBILITY.md) · [Limitations](docs/KNOWN-LIMITATIONS.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -27,7 +27,11 @@ The [offline audit](docs/AUDIT-CONTRACT.md), [receipt checks](docs/RECEIPTS.md),
 - `examples/datalab-sdk` — free public DataLab client/demo.
 - `modules/cloud`, `modules/enterprise`, `testbeds/datalab`, `research/argus-rd` — optional private repositories.
 
-Initialize public modules:
+This local version pins SDK 0.2.0. Use the SDK bundle supplied alongside the core
+until that commit is available upstream. [Qualification](docs/QUALIFICATION.md)
+explains the reference and distribution toolchains.
+
+Once the public pins are available, initialize public modules with
 
 ```sh
 python3 scripts/bootstrap_modules.py

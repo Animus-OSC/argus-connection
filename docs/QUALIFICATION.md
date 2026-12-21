@@ -1,6 +1,17 @@
 # Local qualification of a candidate
 
-This procedure requires an approved, clean, complete clone on an isolated non-root Linux amd64 machine with Go 1.26.10, a C compiler, Python 3.12, Git, Bubblewrap, util-linux, iproute2 and strace. Prepare the public SDK, client clone, pinned schema environment and tool inputs independently. Keep outputs outside the source tree. Do not enable private submodules.
+This procedure requires an approved, clean, complete clone on an isolated non-root Linux amd64 machine with Go 1.26.12, a C compiler, Python 3.12, Git, Bubblewrap, util-linux, iproute2 and strace. Prepare the public SDK, client clone, pinned schema environment and tool inputs independently. Keep outputs outside the source tree. Do not enable private submodules.
+
+## Toolchain choice
+
+The original specification freezes Go 1.26.10 for reference tests.
+Run the full offline and SDK suites with that compiler in addition to the
+release compiler. Record the two results separately. The release packager
+and security scanner require 1.26.12 because the older standard library
+has outstanding advisories. The accompanying dependency update selects
+x/net v0.64.0 and its minimum x/sys, x/sync and x/text versions.
+The reference build is ineligible for distribution. Record approval of
+this toolchain change before announcing conformance to the specification.
 
 ## Check the source and reviewed execution profiles
 
@@ -10,7 +21,7 @@ umask 077
 test "$(git rev-parse HEAD)" = "$CORE_SHA"
 test -z "$(git status --porcelain --ignored=matching)"
 export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOENV=off GOWORK=off
-export ARGUS_GO_BIN=/opt/go1.26.10/bin/go
+export ARGUS_GO_BIN=/opt/go1.26.12/bin/go
 export ARGUS_PROFILE_SDK_REPO=/srv/qa/sdk-clone
 bash scripts/verify-offline.sh
 bash scripts/verify-sdk-profile.sh

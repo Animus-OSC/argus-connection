@@ -23,7 +23,7 @@ import release_spdx
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0"
-TOOLCHAIN = "go1.26.10"
+TOOLCHAIN = "go1.26.12"
 REPO = "Animus-OSC/argus-connection"
 SAMPLE = "examples/audit-finalizer/"
 PIN = "sha256:76028d172f4a5e95c17f4c8485bf6dab4b74a179055af72d11907917fa86a053"
@@ -122,7 +122,7 @@ def compile_cli(go, work, commit, version, preview):
         return subprocess.check_output([go, *args], cwd=ROOT, env=env, timeout=300)
 
     toolchain = run("env", "GOVERSION").decode().strip()
-    check(toolchain == TOOLCHAIN or (preview and toolchain == "go1.26.12"), "wrong Go version")
+    check(toolchain == TOOLCHAIN, "wrong Go version")
     if not preview:
         check(sys.platform == "linux" and platform.machine() == "x86_64", "native Linux required")
         run("list", "-mod=vendor", "-deps", "-test", "./...")
@@ -236,11 +236,11 @@ def fileset(binary, license_text, version, commit):
 def bundle(archive_bytes, files, stamp, commit, toolchain, preview, run_id):
     version = VERSION + ("-dev" if preview else "")
     tar, sbom, info, notes = names(version)
-    check(toolchain == TOOLCHAIN or (preview and toolchain == "go1.26.12"), "wrong toolchain")
+    check(toolchain == TOOLCHAIN, "wrong toolchain")
     check(run_id is None or re.fullmatch("[1-9][0-9]{0,19}", run_id), "wrong run number")
     release_spdx.check_modules(read(ROOT, "vendor/modules.txt").decode())
     workflow = None
-    if not preview:
+    if not preview and run_id:
         path = ".github/workflows/release.yml"
         workflow = dict(path=path, commit=commit, sha256=digest(read(ROOT, path)))
     manifest = dict(

@@ -55,14 +55,20 @@ def timeout(signum, frame):
     raise TimeoutError("audit exceeded 15 seconds")
 
 
-def measure(binary, root, diagnostic):
+def measure(binary, root, diagnostic, tracer=Path('/usr/bin/strace')):
     linux = sys.platform == "linux" and platform.machine() == "x86_64"
     if linux:
         signal.signal(signal.SIGALRM, timeout)
     if not diagnostic:
         require(linux and os.geteuid() != 0, "use non-root Linux x86-64")
         require([x.split(":")[0].strip() for x in Path("/proc/net/dev").read_text().splitlines()[2:]] == ["lo"], "run in a dedicated offline network namespace")
-        require(Path("/usr/bin/strace").is_file(), "missing strace")
+        require(tracer.is_absolute() and tracer.is_file(), "provide an absolute path to trusted strace")
+        tracing = [tracer, "-f", "-qq", "-e", "trace=network", "-e", "signal=none", "-o"]
+        control = root / "control.trace"
+        test = subprocess.run([*tracing, control, sys.executable, "-I", "-S", "-c",
+                               "import socket; socket.socket().close()"],
+                              capture_output=True, timeout=10, check=False, env={})
+        require(test.returncode == 0 and b"socket(" in control.read_bytes(), "network tracing unavailable")
     args = inputs(root)
     base = None
     measurements = []
@@ -109,8 +115,7 @@ def measure(binary, root, diagnostic):
     if not diagnostic:
         trace = root / "network.trace"
         out = root / "trace.md"
-        probe = subprocess.run(["/usr/bin/strace", "-f", "-qq", "-e", "trace=network",
-                                "-o", trace, binary, *args, "--out", out], capture_output=True,
+        probe = subprocess.run([*tracing, trace, binary, *args, "--out", out], capture_output=True,
                                timeout=20, check=False, env={})
         require(probe.returncode == 0 and out.read_bytes() == base and
                 not trace.read_bytes().strip(), "network syscall or failed trace")
@@ -129,10 +134,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--diagnostic", action="store_true", help="timing and repeatability only")
+    parser.add_argument("--strace", type=Path, default=Path("/usr/bin/strace"),
+                        help="absolute path to the trusted system call tracer")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="argus bench ") as tmp:
-            report = measure(args.binary.resolve(strict=True), Path(tmp).resolve(), args.diagnostic)
+            report = measure(args.binary.resolve(strict=True), Path(tmp).resolve(), args.diagnostic, args.strace)
         print(json.dumps(report, indent=2))
         sys.exit(1 if report["status"] == "FAIL" else 0)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

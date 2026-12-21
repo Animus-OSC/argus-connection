@@ -1,10 +1,17 @@
 # Implementation status
 
-Public development candidate for Linux x86-64. **Release blocked.** This tree supplies code and repeatable checks. A release needs evidence for a single approved commit and binary.
+Argus 0.1.0 for Linux x86-64 is available as a local build. Approval for
+public distribution is pending. The embedded version identifies the software.
+It does not establish public provenance, review or publication.
 
-The CLI includes help, build identity and strict option handling. Evidence exports use private files and no-replace publication. The SDK candidate has six contracts. The existing published SDK pin has four. The [integration check](SDK-COMPATIBILITY.md) refuses this mismatch in release mode.
+The SDK gitlink and lockfile select the six-schema SDK 0.2.0 in the accompanying
+bundle. See [SDK integration](SDK-COMPATIBILITY.md). Until those Git objects
+are published, use the bundles to reproduce the build. The release workflow
+builds and compares assets with read-only permissions.
 
-The [qualification record](QUALIFICATION.md) still requires native Go 1.26.10, sandbox probes, full race and vet runs, schema tooling, the SDK profile, independent performance and user trials, real application evidence, independent reviews and authenticated distribution checks. Public CI is a smaller check. The release workflow can only build and compare assets. No release, protection settings or hosted checks are asserted.
+[Qualification](QUALIFICATION.md) and [security checks](SECURITY-CHECKS.md)
+must be tied to an exact revision and binary. Local results are separate
+from hosted checks, independent review, user trials and release attestations.
 
 - IMPLEMENTED: synthetic CLI/fake model/closed operation catalog/fixed-fixture worker, local ledger and optional caller-supplied Temporal adapter.
 - IMPLEMENTED: strict receipt JSON contract and permanent wire/schema regressions; unkeyed hashes still do not authenticate producers.

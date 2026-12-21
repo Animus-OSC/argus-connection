@@ -58,25 +58,33 @@ func TestAssessIncompleteOrDifferentTestCatalogNeverPasses(t *testing.T) {
 	cases := []struct {
 		name string
 		edit func(*testReport)
+		code int
 		want audit.State
 	}{
-		{"zero tests", func(r *testReport) { r.DiscoveredIDs, r.Records = []string{}, []testRecord{} }, audit.Blocked},
-		{"dropped required test", func(r *testReport) { r.DiscoveredIDs, r.Records = r.DiscoveredIDs[1:], r.Records[1:] }, audit.Blocked},
+		{"zero tests", func(r *testReport) { r.DiscoveredIDs, r.Records = []string{}, []testRecord{} }, 3, audit.Blocked},
+		{"dropped required test", func(r *testReport) { r.DiscoveredIDs, r.Records = r.DiscoveredIDs[1:], r.Records[1:] }, 0, audit.Blocked},
 		{"unknown test", func(r *testReport) {
 			r.DiscoveredIDs[0], r.Records[0].ID = "unknown.TestCase.test_extra", "unknown.TestCase.test_extra"
-		}, audit.Blocked},
-		{"missing terminal record", func(r *testReport) { r.Records = r.Records[1:] }, audit.Uncertain},
-		{"incomplete driver", func(r *testReport) { r.Completed = false }, audit.Uncertain},
-		{"different Python minor", func(r *testReport) { r.PythonVersion = "3.13.1" }, audit.Blocked},
-		{"skip", func(r *testReport) { r.Records[0].Status = "SKIP" }, audit.Blocked},
-		{"expected failure", func(r *testReport) { r.Records[0].Status = "XFAIL" }, audit.Blocked},
-		{"unexpected success", func(r *testReport) { r.Records[0].Status = "XPASS" }, audit.Blocked},
+		}, 0, audit.Blocked},
+		{"missing terminal record", func(r *testReport) { r.Records = r.Records[1:] }, 3, audit.Uncertain},
+		{"incomplete driver", func(r *testReport) { r.Completed = false }, 3, audit.Uncertain},
+		{"different Python minor", func(r *testReport) { r.PythonVersion = "3.13.1" }, 0, audit.Blocked},
+		{"skip", func(r *testReport) { r.Records[0].Status = "SKIP" }, 3, audit.Blocked},
+		{"expected failure", func(r *testReport) { r.Records[0].Status = "XFAIL" }, 3, audit.Blocked},
+		{"unexpected success", func(r *testReport) { r.Records[0].Status = "XPASS" }, 3, audit.Blocked},
+		{"skip and failure", func(r *testReport) { r.Records[0].Status, r.Records[1].Status = "SKIP", "FAIL" }, 1, audit.Blocked},
+		{"skip with successful exit", func(r *testReport) { r.Records[0].Status = "SKIP" }, 0, audit.Uncertain},
+		{"expected failure with abnormal exit", func(r *testReport) { r.Records[0].Status = "XFAIL" }, 137, audit.Uncertain},
+		{"failure and skip with skip exit", func(r *testReport) { r.Records[0].Status, r.Records[1].Status = "FAIL", "SKIP" }, 3, audit.Uncertain},
+		{"zero tests with successful exit", func(r *testReport) { r.DiscoveredIDs, r.Records = []string{}, []testRecord{} }, 0, audit.Uncertain},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := runApprovedReport(t)
 			c.edit(&r)
-			state, exit, _, _ := assess(runReportedExecution(t, r))
+			e := runReportedExecution(t, r)
+			e.ExitCode = c.code
+			state, exit, _, _ := assess(e)
 			if state != c.want || exit != nil {
 				t.Fatalf("incomplete profile assessed %s exit=%v; want %s with no completed exit", state, exit, c.want)
 			}

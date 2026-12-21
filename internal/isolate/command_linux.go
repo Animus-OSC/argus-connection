@@ -15,6 +15,7 @@ import (
 // Stop the whole launcher group on cancellation. Bubblewrap also kills the
 // child namespace when the launcher exits.
 func Command(ctx context.Context, args ...string) *exec.Cmd {
+	// #nosec G204 -- fixed absolute bwrap path, compiled profiles supply argv directly without a shell.
 	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}

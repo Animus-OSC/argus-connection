@@ -9,10 +9,11 @@ by a controlled client test profile.
 | Original synthetic demo | animus-argus-sdk 0.1.0 | [b88c23f](https://github.com/Animus-OSC/argus-sdk/tree/b88c23f6a60a6b1c27bd662cf31656501df9b9c3) | First four v1 contracts |
 | Argus 0.1.0 candidate | animus-argus-sdk 0.2.0 candidate | [Six contracts at 08828343](https://github.com/Animus-OSC/argus-connection/tree/08828343efa3d2fa86ef4edb00b591327399b382/schemas) | Same four, followed by audit-plan-v1 and audit-results-v1 |
 
-**Integration pending.** The original SDK gitlink still selects the four-schema bootstrap.
-The candidate wheel can be checked locally. A published six-contract SDK revision, an updated
-gitlink and lockfile, and an independent release check remain required. Retain the SDK SHA
-and wheel digest in the release verification record. A tree hash cannot identify a commit.
+The local source tree and lockfile select SDK 0.2.0 at
+`235f56b545a2702800a94b65bae630405a197850`. Use the accompanying Git bundle
+to obtain this commit offline. A public checkout needs the same SDK object
+on its canonical remote. Do not substitute the four-schema bootstrap.
+Record the SDK SHA and wheel digest alongside the verification result.
 
 ## What is stable
 

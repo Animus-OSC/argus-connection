@@ -40,7 +40,12 @@ func Read(name string, limit int64) ([]byte, error) {
 	if err != nil || !before.Mode().IsRegular() || before.Size() > limit {
 		return nil, errors.New("expected bounded regular file")
 	}
-	f, err := os.Open(name)
+	root, err := os.OpenRoot(filepath.Dir(name))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(filepath.Base(name))
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +94,12 @@ func Publish(name string, data []byte) error {
 		return err
 	}
 	if runtime.GOOS == "linux" {
-		d, err := os.Open(dir)
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		d, err := root.Open(".")
 		if err != nil {
 			return err
 		}

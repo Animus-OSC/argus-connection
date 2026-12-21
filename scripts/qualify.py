@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the trusted, previously approved Linux binary against the two fixed execution profiles."""
 import argparse
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -30,6 +31,28 @@ def unique(pairs):
     return dict(pairs)
 
 
+class FailedCheck(Exception):
+    pass
+
+
+class UncertainOutcome(Exception):
+    pass
+
+
+def invoke(binary, path, expected, *opts):
+    proc = subprocess.run([binary, *opts], stdin=subprocess.DEVNULL, capture_output=True,
+                          timeout=75, env={"PATH": "/usr/bin:/bin", "LANG": "C"}, cwd=path)
+    if proc.returncode == expected:
+        return proc.stdout
+    reason = f"{opts[0]} returned {proc.returncode}, expected {expected}"
+    if proc.returncode == 1:
+        raise FailedCheck(reason)
+    if proc.returncode in (0, 2):
+        raise ValueError(reason)
+    # Exit 4, a signal or an undocumented exit leaves completion unknown.
+    raise UncertainOutcome(reason)
+
+
 def run(args):
     check(sys.platform == "linux" and platform.machine() == "x86_64" and os.geteuid() != 0,
           "non-root Linux x86-64 required")
@@ -45,12 +68,7 @@ def run(args):
     args.out.mkdir(mode=0o700)
     path = args.out
 
-    def cli(code, *opts):
-        proc = subprocess.run([args.binary, *opts], stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=75, env={"PATH": "/usr/bin:/bin", "LANG": "C"}, cwd=path)
-        check(proc.returncode == code, f"{opts[0]} returned {proc.returncode}, expected {code}")
-        return proc.stdout
-
+    cli = partial(invoke, args.binary, path)
     version = cli(0, "--version").decode().strip()
     check(version == f"argus 0.1.0 {args.commit} linux/amd64", "wrong CLI version")
     receipt = path / "receipt.json"
@@ -103,17 +121,26 @@ def run(args):
                           status="PASS", audit=complete["audit_sha256"])))
 
 
+def main(args):
+    try:
+        run(args)
+    except FailedCheck as error:
+        print("FAIL:", error, file=sys.stderr)
+        return 1
+    except (UncertainOutcome, subprocess.TimeoutExpired) as error:
+        reason = str(error) if isinstance(error, UncertainOutcome) else "operation timed out"
+        print(f"UNCERTAIN: {reason}. Reconcile the operation before retrying.", file=sys.stderr)
+        return 4
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print("Qualification blocked:", error, file=sys.stderr)
+        return 2
+    return 0
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("binary", "out", "repo"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--digest", required=True)
     parser.add_argument("--commit", required=True)
-    try:
-        run(parser.parse_args())
-    except subprocess.TimeoutExpired:
-        print("UNCERTAIN: reconcile the reserved operation before retrying", file=sys.stderr)
-        sys.exit(4)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        print("Qualification blocked:", error, file=sys.stderr)
-        sys.exit(2)
+    sys.exit(main(parser.parse_args()))

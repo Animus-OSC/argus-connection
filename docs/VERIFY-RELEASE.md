@@ -122,7 +122,7 @@ Start from a clean, reviewed checkout of the exact approved commit in an
 offline environment. Verify the Git objects, vendored dependencies,
 `modules.lock.json`, public SDK checkout and toolchain provenance
 independently. Never initialize private submodules. Use trusted, quiescent
-paths. The source builder needs Git, Python 3.12, zlib, Go 1.26.10 and a
+paths. The source builder needs Git, Python 3.12, zlib, Go 1.26.12 and a
 native Linux x86-64 host. Match the Python patch level and zlib version
 in `BUILDINFO.json` for exact regeneration. Supply an absolute trusted Go path. The release
 workflow must be present at the tag, and the SDK must provide all six v1

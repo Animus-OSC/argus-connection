@@ -34,7 +34,7 @@ jobs:
           git -c protocol.file.allow=never submodule update --init --checkout -- modules/sdk
       - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
           cache: false
       - name: Compare two fresh build caches and verify archive
         run: |

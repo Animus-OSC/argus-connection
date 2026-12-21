@@ -4,7 +4,7 @@ Start with [the two synthetic audits](docs/REPRODUCE.md). They exercise the same
 
 ## Local checks
 
-Use a clean checkout on Linux x86-64 with Go 1.26.10 and Python 3.12. The core uses vendored dependencies. Run these commands in Bash at the checkout root.
+Use a clean checkout on Linux x86-64 with Go 1.26.12 and Python 3.12. The core uses vendored dependencies. Run these commands in Bash at the checkout root.
 
 ```bash
 set -eu
@@ -15,7 +15,7 @@ go test -mod=vendor -count=1 ./pkg/audit ./pkg/evidence
 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
-For full verification use a disposable non-root Linux environment with user and network namespaces, Bubblewrap, Git, prlimit, iproute2, util-linux, Python 3.12 and a C compiler for the race detector. Set `ARGUS_GO_BIN` to the absolute path of Go 1.26.10 and run `bash scripts/verify-offline.sh`. If the host denies isolation, record the missing prerequisite. Keep the boundary intact. [SDK compatibility](docs/SDK-COMPATIBILITY.md) and [DataLab profile checks](docs/SDK-UNIT-PROFILE.md) have separate inputs.
+For full verification use a disposable non-root Linux environment with user and network namespaces, Bubblewrap, Git, prlimit, iproute2, util-linux, Python 3.12 and a C compiler for the race detector. Set `ARGUS_GO_BIN` to the absolute path of Go 1.26.12 and run `bash scripts/verify-offline.sh`. If the host denies isolation, record the missing prerequisite. Keep the boundary intact. [SDK compatibility](docs/SDK-COMPATIBILITY.md) and [DataLab profile checks](docs/SDK-UNIT-PROFILE.md) have separate inputs.
 
 ## Small contributions
 

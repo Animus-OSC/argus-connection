@@ -61,10 +61,10 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_govulncheck_requires_a_real_symbol_scan_and_sbom(self):
         config = {"protocol_version": "v1.0.0", "scanner_name": "govulncheck",
-                  "scanner_version": "v1.9.0", "db": security.GO_DB, "go_version": "go1.26.10",
+                  "scanner_version": "v1.9.0", "db": security.GO_DB, "go_version": "go1.26.12",
                   "scan_level": "symbol", "scan_mode": "source", "db_last_modified": "2026-11-02T00:00:00Z"}
         expected = {"example.invalid/a": "v1.2.3"}
-        sbom = {"go_version": "go1.26.10", "modules": [{"path": "stdlib", "version": "v1.26.10"},
+        sbom = {"go_version": "go1.26.12", "modules": [{"path": "stdlib", "version": "v1.26.12"},
                 {"path": "github.com/Animus-OSC/argus-open"}, {"path": "example.invalid/a", "version": "v1.2.3"}],
                 "roots": ["github.com/Animus-OSC/argus-open/cmd/argus"]}
         payload = json.dumps({"config": config}) + "\n" + json.dumps({"SBOM": sbom})
@@ -121,6 +121,61 @@ class SecurityGateTests(unittest.TestCase):
             self.assertFalse((root / "report").exists())
             self.assertEqual(security.report_path(Path(tmp) / "outside", root), Path(tmp) / "outside")
 
+    def write_snapshot(self, path, extra=None):
+        item = {"id": security.NEGATIVE_ID}
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("index/db.json", '{"modified":"2026-11-06T00:00:00Z"}')
+            archive.writestr("index/vulns.json", json.dumps([item]))
+            archive.writestr("index/modules.json", json.dumps([{"path": "stdlib", "vulns": [item]}]))
+            archive.writestr("ID/" + security.NEGATIVE_ID + ".json", json.dumps(item))
+            if extra:
+                archive.writestr(extra, "{}")
+
+    def test_offline_snapshot_integrity_and_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vulndb.zip"
+            self.write_snapshot(path)
+            with self.assertRaisesRegex(security.GateError, "SHA-256"):
+                security.unpack_snapshot(path, "0" * 64, Path(tmp) / "wrong")
+            for n, name in enumerate(("../outside", "/absolute", "ID/GO-2026-9999.json")):
+                self.write_snapshot(path, name)
+                with self.assertRaises(security.GateError):
+                    security.unpack_snapshot(path, security.digest(path), Path(tmp) / str(n))
+            self.assertFalse((Path(tmp) / "outside").exists())
+
+    def test_offline_snapshot_gate_uses_isolation(self):
+        for levels, expected in (((), (0, "PASS")), (("symbol",), (1, "FAIL")), (("module",), (2, "BLOCKED"))):
+            code, report = self.run_mocked_main(self.mock_govuln_stream(levels), snapshot=True)
+            self.assertEqual((code, report["status"]), expected)
+            self.assertIn("go_snapshot", report)
+        for flags in (["--allow-online-go-db"], ["--go-db-sha256", "invalid"]):
+            code, report = self.run_mocked_main(self.mock_govuln_stream(), snapshot=True, flags=flags)
+            self.assertEqual((code, report["status"]), (2, "BLOCKED"))
+
+    def write_exceptions(self, root):
+        for rel, reason, statement in security.REVIEWED_SUPPRESSIONS:
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a") as f:
+                f.write(reason + "\n" + statement + "\n")
+
+    def test_suppressions_require_exact_reason_statement_and_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_exceptions(root)
+            security.check_suppressions(root)
+            path = root / "internal/source/archive.go"
+            content = path.read_text()
+            for altered in (content.replace("G204", "G101"), content.replace("sha is", "sha was"),
+                            content.replace("archiveArgs", "otherArgs"), content * 2, ""):
+                path.write_text(altered)
+                with self.assertRaises(security.GateError):
+                    security.check_suppressions(root)
+            path.write_text(content)
+            path.rename(root / "moved.go")
+            with self.assertRaises(security.GateError):
+                security.check_suppressions(root)
+
     def mock_govuln_stream(self, findings=(), mutate=None):
         roots = ["github.com/Animus-OSC/argus-open/cmd/argus",
                  "github.com/Animus-OSC/argus-open/internal/source",
@@ -128,16 +183,16 @@ class SecurityGateTests(unittest.TestCase):
                  "github.com/Animus-OSC/argus-open/internal/source.test"]
         config = {"protocol_version": "v1.0.0", "scanner_name": "govulncheck",
                   "scanner_version": "v1.9.0", "db": security.GO_DB,
-                  "db_last_modified": "2026-11-06T00:00:00Z", "go_version": "go1.26.10",
+                  "db_last_modified": "2026-11-06T00:00:00Z", "go_version": "go1.26.12",
                   "scan_level": "symbol", "scan_mode": "source"}
-        sbom = {"go_version": "go1.26.10", "modules": [
-            {"path": "stdlib", "version": "v1.26.10"},
+        sbom = {"go_version": "go1.26.12", "modules": [
+            {"path": "stdlib", "version": "v1.26.12"},
             {"path": "github.com/Animus-OSC/argus-open"},
             {"path": "example.invalid/a", "version": "v1.2.3"}],
             "roots": roots}
         items = [{"config": config}, {"SBOM": sbom}]
         for level in findings:
-            frame = {"module": "stdlib", "version": "v1.26.10"}
+            frame = {"module": "stdlib", "version": "v1.26.12"}
             if level in ("package", "symbol"):
                 frame["package"] = "net/http"
             if level == "symbol":
@@ -150,12 +205,13 @@ class SecurityGateTests(unittest.TestCase):
         return "\n".join(json.dumps(item) for item in items) + "\n"
 
     def run_mocked_main(self, govuln_stream, govuln_rc=0, gosec_findings=False,
-                        go_list_rc=0, duplicate_osv_results=False):
+                        go_list_rc=0, duplicate_osv_results=False, snapshot=False, flags=()):
         """Exercise the real gate and aggregate; only scanner/process calls are mocked."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "checkout"
             root.mkdir()
             (root / "go.mod").write_text("module github.com/Animus-OSC/argus-open\n", encoding="utf-8")
+            self.write_exceptions(root)
             tools = Path(tmp) / "tools"
             tools.mkdir()
             tool_hashes = {}
@@ -181,7 +237,7 @@ class SecurityGateTests(unittest.TestCase):
                     return completed(command, stdout=("a" * 40 + "\n") if "rev-parse" in command else "")
                 if executable == str(go):
                     if command[1:] == ["version"]:
-                        return completed(command, stdout="go version go1.26.10 linux/amd64\n")
+                        return completed(command, stdout="go version go1.26.12 linux/amd64\n")
                     if command[1:3] == ["version", "-m"]:
                         return completed(command, stdout="dep\tgolang.org/x/vuln\tv1.9.0\th1:mock\n")
                     if command[1:] == ["mod", "edit", "-json"]:
@@ -212,21 +268,33 @@ class SecurityGateTests(unittest.TestCase):
                                   ',"results":' + json.dumps([clean_result]) + '}'
                     return completed(command, rc=int(negative), stdout=payload)
                 if executable == str(tools / "govulncheck"):
-                    return completed(command, rc=govuln_rc, stdout=govuln_stream)
+                    database = command[command.index("-db") + 1]
+                    self.assertEqual(offline, snapshot)
+                    if snapshot:
+                        self.assertTrue(database.startswith("file:///"))
+                    else:
+                        self.assertEqual(database, security.GO_DB)
+                    return completed(command, rc=govuln_rc, stdout=govuln_stream.replace(security.GO_DB, database))
                 if executable == str(tools / "gosec"):
                     external = cwd == root / "examples/external-adapter"
                     issues = [{"rule_id": "GTEST"}] if gosec_findings and not external else []
                     return completed(command, rc=int(bool(issues)), stdout=json.dumps({
                         "GosecVersion": "2.29.0", "Issues": issues,
                         "Stats": {"files": 1, "lines": 1, "found": len(issues),
-                                  "nosec": 0 if external else 3}}))
+                                  "nosec": 0 if external else len(security.REVIEWED_SUPPRESSIONS)}}))
                 if executable == str(tools / "gitleaks"):
                     return completed(command, stdout="[]", stderr="scanned ~1 bytes")
                 raise AssertionError("unexpected external call: " + repr(command))
 
             args = ["security.py", "--go", str(go), "--tools", str(tools),
-                    "--osv-cache", str(cache), "--report-dir", str(report),
-                    "--allow-online-go-db"]
+                    "--osv-cache", str(cache), "--report-dir", str(report)]
+            if snapshot:
+                archive = Path(tmp) / "go.zip"
+                self.write_snapshot(archive)
+                args.extend(["--go-db-snapshot", str(archive), "--go-db-sha256", security.digest(archive)])
+            else:
+                args.append("--allow-online-go-db")
+            args.extend(flags)
             output = io.StringIO()
             with mock.patch.object(security, "ROOT", root), \
                     mock.patch.object(security, "TOOL_HASHES", tool_hashes), \
@@ -280,7 +348,7 @@ class SecurityGateTests(unittest.TestCase):
         missing_root = self.mock_govuln_stream(mutate=lambda items: items[1]["SBOM"].update(
             roots=["github.com/Animus-OSC/argus-open/cmd/argus"]))
         duplicate_module = self.mock_govuln_stream(mutate=lambda items: items[1]["SBOM"]["modules"].append(
-            {"path": "stdlib", "version": "v1.26.10"}))
+            {"path": "stdlib", "version": "v1.26.12"}))
         unsupported = self.mock_govuln_stream() + '{"complete":true}\n'
         duplicate_key = '{"config":{"protocol_version":"v1.0.0","protocol_version":"v1.0.0"}}\n'
         for stream in (malformed, missing, invalid_timestamp, unsupported_protocol,

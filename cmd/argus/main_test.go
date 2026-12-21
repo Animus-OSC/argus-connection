@@ -47,6 +47,10 @@ func TestCLIRealOfflineDemoAndIndependentVerification(t *testing.T) {
 	if code := run([]string{"demo", "--state-dir", state, "--out", filepath.Join(root, "second.json"), "--tenant", "tenant-a", "--project", "project-a"}, &stdout, &stderr); code != 2 {
 		t.Fatal("duplicate task was rerun")
 	}
+	stderr.Reset()
+	if code := run([]string{"demo", "--state-dir", filepath.Join(root, "other"), "--out", filepath.Join(root, "saved.json")}, brokenOutput{}, &stderr); code != 4 || !bytes.Contains(stderr.Bytes(), []byte("result output failed")) {
+		t.Fatalf("lost output: %d %s", code, stderr.String())
+	}
 }
 
 func TestReceiptParserRejectsDuplicateFieldsAndOversize(t *testing.T) {
@@ -85,6 +89,10 @@ func TestReceiptExportFailureKeepsDurableCompletionAndRejectsReplay(t *testing.T
 	}
 }
 
+type brokenOutput struct{}
+
+func (brokenOutput) Write([]byte) (int, error) { return 0, os.ErrPermission }
+
 func TestInvalidDestinationRejectedBeforeWork(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "state")
@@ -93,7 +101,25 @@ func TestInvalidDestinationRejectedBeforeWork(t *testing.T) {
 	if code != 2 || stdout.Len() != 0 || !bytes.Contains(stderr.Bytes(), []byte("receipt parent")) {
 		t.Fatalf("expected preflight refusal: %d %s", code, stderr.String())
 	}
+	for _, pair := range [][2]string{{state, state}, {filepath.Join(state, "child"), state}} {
+		stderr.Reset()
+		if code := run([]string{"demo", "--state-dir", pair[0], "--out", pair[1]}, &stdout, &stderr); code != 2 || !bytes.Contains(stderr.Bytes(), []byte("overlap")) {
+			t.Fatalf("expected refusal: %d %s", code, stderr.String())
+		}
+	}
 	if _, err := os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("state directory created")
+	}
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"active", "keys", "tasks", "receipt.json"} {
+		stderr.Reset()
+		if code := run([]string{"demo", "--state-dir", state, "--out", filepath.Join(state, name)}, &stdout, &stderr); code != 2 || !bytes.Contains(stderr.Bytes(), []byte("overlap")) {
+			t.Fatalf("unexpected ledger write: %d %s", code, stderr.String())
+		}
+	}
+	if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+		t.Fatal("preflight changed the ledger")
 	}
 }

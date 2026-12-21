@@ -60,7 +60,7 @@ Any CI can run the same command in a disposable Linux runner and retain the outp
 The ordinary offline entrypoint remains independent of a downloaded SDK clone. The additional acceptance is explicit and never treats an absent source/runtime as a skipped PASS:
 
 ```sh
-ARGUS_GO_BIN=/absolute/go1.26.10/bin/go \
+ARGUS_GO_BIN=/absolute/go1.26.12/bin/go \
 ARGUS_PROFILE_SDK_REPO=/absolute/sdk-clone \
 ./scripts/verify-sdk-profile.sh
 ```

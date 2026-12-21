@@ -2,7 +2,7 @@
 
 Use Linux x86-64, a non-root user, Git, Bubblewrap, util-linux prlimit and Python 3.12. The worker requires /usr/bin/{git,bwrap,prlimit,python3.12}, /usr/lib/python3.12, /usr/lib/x86_64-linux-gnu and /usr/lib64.
 
-Run ARGUS_GO_BIN=/absolute/path/to/go1.26.10/bin/go ./scripts/verify-offline.sh. This runs offline tests, race/vet, model/security-gate logic tests and dedicated loopback/wall-timeout probes.
+Run ARGUS_GO_BIN=/absolute/path/to/go1.26.12/bin/go ./scripts/verify-offline.sh. This runs offline tests, race/vet, model/security-gate logic tests and dedicated loopback/wall-timeout probes.
 
 Optional: ARGUS_TEMPORAL_BIN=/absolute/path/to/temporal plus ARGUS_GO_BIN ./scripts/verify-temporal.sh. The script checks Temporal CLI 1.10.0 SHA-256 6968c86c97d91d4b49e19c0c9b0842bfb5eb2d356f22b989006d1e09164eab5b and uses only a temporary loopback development server.
 

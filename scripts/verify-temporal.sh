@@ -4,8 +4,8 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 go_bin="${ARGUS_GO_BIN:-$(command -v go)}"
 temporal_bin="${ARGUS_TEMPORAL_BIN:-}"
-if [[ ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.10 "* || ! -x "$temporal_bin" ]]; then
-  echo 'Go 1.26.10 and ARGUS_TEMPORAL_BIN (Temporal CLI 1.10.0) are required.' >&2
+if [[ ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.12 "* || ! -x "$temporal_bin" ]]; then
+  echo 'Go 1.26.12 and ARGUS_TEMPORAL_BIN (Temporal CLI 1.10.0) are required.' >&2
   exit 2
 fi
 temporal_sha256="6968c86c97d91d4b49e19c0c9b0842bfb5eb2d356f22b989006d1e09164eab5b"

@@ -17,12 +17,12 @@ MODULES = {
     "github.com/robfig/cron": ("v1.2.0", "MIT"),
     "github.com/stretchr/objx": ("v0.5.2", "MIT"),
     "github.com/stretchr/testify": ("v1.10.0", "MIT"),
-    "go.temporal.io/api": ("v1.63.5", "MIT"),
+    "go.temporal.io/api": ("v1.63.5", "MIT AND BSD-3-Clause"),
     "go.temporal.io/sdk": ("v1.50.0", "MIT"),
-    "golang.org/x/net": ("v0.62.0", "BSD-3-Clause"),
-    "golang.org/x/sync": ("v0.24.0", "BSD-3-Clause"),
-    "golang.org/x/sys": ("v0.49.0", "BSD-3-Clause"),
-    "golang.org/x/text": ("v0.43.0", "BSD-3-Clause"),
+    "golang.org/x/net": ("v0.64.0", "BSD-3-Clause"),
+    "golang.org/x/sync": ("v0.25.0", "BSD-3-Clause"),
+    "golang.org/x/sys": ("v0.50.0", "BSD-3-Clause"),
+    "golang.org/x/text": ("v0.44.0", "BSD-3-Clause"),
     "golang.org/x/time": ("v0.3.0", "BSD-3-Clause"),
     "google.golang.org/genproto/googleapis/api": ("v0.0.0-20260526163538-3dc84a4a5aaa", "Apache-2.0"),
     "google.golang.org/genproto/googleapis/rpc": ("v0.0.0-20260526163538-3dc84a4a5aaa", "Apache-2.0"),
@@ -61,7 +61,7 @@ def document(info):
     add("Go", "Go runtime and standard library", info["go"], "BSD-3-Clause")
     source = add("Source", "argus-connection", info["commit"], "Apache-2.0")
     source["primaryPackagePurpose"] = "SOURCE"
-    if not info["preview"]:
+    if not info["preview"] and info.get("run_id"):
         source["downloadLocation"] = (
             "https://github.com/Animus-OSC/argus-connection/archive/" + info["commit"] + ".tar.gz")
     link("DOCUMENT", "DESCRIBES", "Binary")

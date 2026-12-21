@@ -4,8 +4,8 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 go_bin="${ARGUS_GO_BIN:-}"
 sdk_repo="${ARGUS_PROFILE_SDK_REPO:-}"
-if [[ "$go_bin" != /* || ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.10 "* || "$sdk_repo" != /* || ! -d "$sdk_repo/.git/objects" ]]; then
-  echo 'Absolute ARGUS_GO_BIN (Go1.26.10) and ARGUS_PROFILE_SDK_REPO (prepared ordinary clone) are required.' >&2
+if [[ "$go_bin" != /* || ! -x "$go_bin" || "$("$go_bin" version)" != *"go1.26.1"[02]" "* || "$sdk_repo" != /* || ! -d "$sdk_repo/.git/objects" ]]; then
+  echo 'Absolute ARGUS_GO_BIN (Go 1.26.12 or 1.26.10) and ARGUS_PROFILE_SDK_REPO (prepared ordinary clone) are required.' >&2
   exit 2
 fi
 if [[ "$(id -u)" == 0 ]]; then

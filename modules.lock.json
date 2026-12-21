@@ -4,7 +4,7 @@
     {
       "path": "modules/sdk",
       "repository": "argus-sdk",
-      "sha": "b88c23f6a60a6b1c27bd662cf31656501df9b9c3",
+      "sha": "235f56b545a2702800a94b65bae630405a197850",
       "visibility": "public",
       "url": "https://github.com/Animus-OSC/argus-sdk.git"
     },
