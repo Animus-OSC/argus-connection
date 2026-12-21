@@ -9,10 +9,9 @@ by a controlled client test profile.
 | Original synthetic demo | animus-argus-sdk 0.1.0 | [b88c23f](https://github.com/Animus-OSC/argus-sdk/tree/b88c23f6a60a6b1c27bd662cf31656501df9b9c3) | First four v1 contracts |
 | Argus 0.1.0 candidate | animus-argus-sdk 0.2.0 candidate | [Six contracts at 08828343](https://github.com/Animus-OSC/argus-connection/tree/08828343efa3d2fa86ef4edb00b591327399b382/schemas) | Same four, followed by audit-plan-v1 and audit-results-v1 |
 
-The local source tree and lockfile select SDK 0.2.0 at
-`235f56b545a2702800a94b65bae630405a197850`. Use the accompanying Git bundle
-to obtain this commit offline. A public checkout needs the same SDK object
-on its canonical remote. Do not substitute the four-schema bootstrap.
+The core pins [SDK 0.2.0](https://github.com/Animus-OSC/argus-sdk/releases/tag/v0.1.0-rc.1) at
+`235f56b545a2702800a94b65bae630405a197850`. Both repositories use the
+`v0.1.0-rc.1` tag for this Argus release. The Python package has its own version.
 Record the SDK SHA and wheel digest alongside the verification result.
 
 ## What is stable
@@ -40,17 +39,15 @@ The bundle also stores a copy for corruption checks. Verify origin separately.
 
 ## Reproduce a candidate check
 
-Use a reviewed core checkout, the six-contract SDK checkout and a trusted binary. For the
-local pre-integration patch, start from a clean checkout at `b88c23f` with
-`git -c core.autocrlf=false clone` and run `git -c core.autocrlf=false apply --check /path/to/sdk-v020.patch`
-and then `git -c core.autocrlf=false apply /path/to/sdk-v020.patch`.
+Use a reviewed core checkout and a trusted binary. From the core directory, run
+`git submodule update --init --checkout -- modules/sdk` to obtain the pinned public SDK.
 Keep all files in LF form. Run the following in Bash from the core directory with Python 3.12,
 venv, pip, setuptools 84.2.1 and the exact [test-only schema stack](../pkg/evidence/schema-requirements.txt)
 already provisioned. The temporary build copy keeps the SDK checkout clean.
 
 ```bash
 set -eu
-sdk="$(cd ../sdk && pwd -P)"
+sdk="$(cd modules/sdk && pwd -P)"
 argus="$(pwd -P)/argus"
 work=$(mktemp -d)
 mkdir "$work/empty"
@@ -93,7 +90,7 @@ authenticate a producer.
 
 ## Release gate
 
-After the SDK revision exists, pin that exact commit in `modules/sdk` and `modules.lock.json`.
+Verify that `modules/sdk` and `modules.lock.json` select the same reviewed SDK commit.
 Keep the DataLab profile at `836c8dabf1899aec173ad2c240dfaa8b4968a297`.
 Use a clean core checkout and initialized public SDK, a wheel built outside both checkouts,
 and the exact release binary. Repeat the installed tests above and run the following.
