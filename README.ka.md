@@ -112,10 +112,12 @@ python3 -B scripts/regressions.py
 
 Argus-ის საწყისი კოდი ვრცელდება [Apache-2.0 ლიცენზიით](LICENSE). რეპოზიტორიაში შეტანილ გარე პაკეტებს საკუთარი ლიცენზიები და [საავტორო უფლებების შესახებ ცნობები](NOTICE) უნარჩუნდება. [დამატებით დახურულ მოდულებზე](docs/REPOSITORIES.md) ცალკე პირობები ვრცელდება.
 
-[Argus v0.1.0-ის ტექნიკური დავალება და მიღების კრიტერიუმები რუსულ ენაზე](README.md#состав-готового-продукта)
+[Argus v0.1.0-ის ტექნიკური დავალება და მიღების კრიტერიუმები რუსულ ენაზე](docs/SPECIFICATION.ru.md)
 
 ---
 
 <p align="center">
+  <strong>Argus</strong> &nbsp;·&nbsp; <a href="https://github.com/Animus-OSC/argus-sdk">Argus SDK</a> &nbsp;·&nbsp; <a href="https://github.com/Animus-OSC/luka-sdk">Luka SDK</a>
+  <br />
   <sub><a href="https://github.com/Animus-OSC">ANIMUS OSC</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">წვლილის შეტანა</a> &nbsp;·&nbsp; <a href="SECURITY.md">უსაფრთხოება</a> &nbsp;·&nbsp; <a href="LICENSE">ლიცენზია · Apache-2.0</a></sub>
 </p>

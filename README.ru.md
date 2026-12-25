@@ -112,10 +112,12 @@ python3 -B scripts/regressions.py
 
 Код Argus распространяется по лицензии [Apache-2.0](LICENSE). Зависимости сохраняют собственные лицензии и [уведомления](NOTICE). У [закрытых модулей](docs/REPOSITORIES.md) отдельные условия.
 
-[Полное ТЗ и критерии приёмки Argus v0.1.0](README.md#состав-готового-продукта)
+[Полное ТЗ и критерии приёмки Argus v0.1.0](docs/SPECIFICATION.ru.md)
 
 ---
 
 <p align="center">
+  <strong>Argus</strong> &nbsp;·&nbsp; <a href="https://github.com/Animus-OSC/argus-sdk">Argus SDK</a> &nbsp;·&nbsp; <a href="https://github.com/Animus-OSC/luka-sdk">Luka SDK</a>
+  <br />
   <sub><a href="https://github.com/Animus-OSC">ANIMUS OSC</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Как внести вклад</a> &nbsp;·&nbsp; <a href="SECURITY.md">Безопасность</a> &nbsp;·&nbsp; <a href="LICENSE">Лицензия · Apache-2.0</a></sub>
 </p>
